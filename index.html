@@ -12,9 +12,9 @@
 
     <style>
         :root { 
-            --toolbar-bg: #2c1e14; 
+            --toolbar-bg: #1E293B; 
             --accent: #d35400; 
-            --header-bg: rgba(44, 30, 20, 0.95);
+            --header-bg: #1E293B; 
         }
 
         body {
@@ -30,6 +30,8 @@
             color: white; padding: 0 25px; z-index: 200;
             box-shadow: 0 2px 10px rgba(0,0,0,0.4);
         }
+
+        .header-right { display: flex; align-items: center; gap: 15px; }
 
         .footer {
             flex: 0 0 65px;
@@ -58,8 +60,44 @@
         }
 
         #flipbook { display: none; box-shadow: 0 0 40px rgba(0,0,0,0.5); }
-        .page { background: white; cursor: grab; }
+        .page { background: white; cursor: grab; position: relative; overflow: hidden; }
         canvas { width: 100%; height: 100%; display: block; }
+
+        .textLayer {
+            position: absolute; left: 0; top: 0;
+            overflow: hidden; line-height: 1.0;
+            transform-origin: 0 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .textLayer > span {
+            color: transparent;
+            position: absolute;
+            white-space: pre;
+            cursor: text;
+            transform-origin: 0% 0%;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        .textLayer ::selection { background: rgba(231, 13, 13, 0.4); }
+
+        ::highlight(user-highlight) { background-color: rgba(255, 213, 0, 0.55); }
+
+        .selection-toolbar {
+            position: fixed; display: none; gap: 6px;
+            background: #2c1e14; padding: 6px; border-radius: 8px;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.4); z-index: 500;
+            transform: translate(-50%, -100%); margin-top: -8px;
+        }
+        .selection-toolbar button {
+            border: none; background: var(--accent); color: #fff;
+            padding: 7px 12px; border-radius: 6px; font-size: 13px;
+            cursor: pointer; display: flex; align-items: center; gap: 6px;
+            white-space: nowrap;
+        }
+        .selection-toolbar button:hover { background: #b8460b; }
+        .selection-toolbar button.secondary { background: #4a3524; }
+        .selection-toolbar button.secondary:hover { background: #5c4530; }
 
         .search-container { background: white; padding: 6px 12px; border-radius: 20px; display: flex; align-items: center; gap: 8px; }
         .search-container input { border: none; outline: none; width: 150px; font-size: 14px; }
@@ -70,6 +108,18 @@
         .btn { cursor: pointer; text-align: center; font-size: 12px; opacity: 0.9; color: #fff; text-decoration: none; }
         .btn i { font-size: 22px; display: block; margin-bottom: 4px; }
 
+        .lang-switch {
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.25);
+            border-radius: 20px; padding: 6px 14px;
+            cursor: pointer; color: #fff; font-size: 14px; font-weight: 600;
+            transition: background 0.2s ease;
+            user-select: none;
+        }
+        .lang-switch:hover { background: var(--accent); border-color: var(--accent); }
+        .lang-switch i { font-size: 14px; }
+
         #loading-overlay {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
             background: rgba(0,0,0,0.9); display: flex; flex-direction: column;
@@ -77,6 +127,30 @@
         }
         .copyright-text {
             position: absolute; bottom: 30px; font-size: 14px; opacity: 0.6; letter-spacing: 1px;
+        }
+
+        @media (max-width: 768px) {
+            .header-bar { padding: 0 12px; flex: 0 0 54px; }
+            .header-bar > div:first-child span,
+            .header-bar > div:first-child { font-size: 14px; }
+            .header-right { gap: 8px; }
+            .search-container { padding: 4px 8px; }
+            .search-container input { width: 80px; font-size: 12px; }
+            .lang-switch { padding: 5px 10px; font-size: 12px; }
+            .lang-switch span { display: inline; }
+
+            .footer { padding: 0 8px; flex: 0 0 56px; }
+            .btn { font-size: 10px; }
+            .btn i { font-size: 17px; margin-bottom: 2px; }
+            .nav-group { padding: 5px 10px; gap: 8px; }
+            #currentPage { width: 34px; height: 22px; font-size: 12px; }
+            #totalDisplay { font-size: 12px; }
+            .footer > div[style*="gap: 25px"] { gap: 10px !important; }
+        }
+
+        @media (max-width: 480px) {
+            .header-bar > div:first-child { display: none; }
+            .btn span, .btn { font-size: 9px; }
         }
     </style>
 </head>
@@ -92,9 +166,16 @@
 
 <div class="header-bar">
     <div style="font-size: 18px; font-weight: bold;"><i class="fa-solid fa-book-open" style="color: var(--accent);"></i> E-BOOK</div>
-    <div class="search-container">
-        <input type="text" id="searchInput" placeholder="Search page...">
-        <i class="fa fa-search" style="color:#666; cursor:pointer;" onclick="searchPDF()"></i>
+
+    <div class="header-right">
+        <div class="search-container">
+            <input type="text" id="searchInput" placeholder="Search page...">
+            <i class="fa fa-search" style="color:#666; cursor:pointer;" onclick="searchPDF()"></i>
+        </div>
+        <div class="lang-switch" id="langSwitch" onclick="toggleLanguage()">
+            <span id="langFlag" style="width:20px; height:20px; display:inline-flex; flex-shrink:0;"></span>
+            <span id="langLabel">EN</span>
+        </div>
     </div>
 </div>
 
@@ -117,24 +198,101 @@
         <i class="fa-solid fa-chevron-right" style="cursor:pointer;" onclick="next()"></i>
         <i class="fa-solid fa-angles-right" style="cursor:pointer;" onclick="lastPage()"></i>
     </div>
-    <!-- กลับมาแล้วครับ: ส่วนของ Zoom และ Print -->
     <div style="display: flex; gap: 25px;">
         <div class="btn" onclick="zoomIn()"><i class="fa-solid fa-magnifying-glass-plus"></i>Zoom In</div>
         <div class="btn" onclick="zoomOut()"><i class="fa-solid fa-magnifying-glass-minus"></i>Zoom Out</div>
-        <div class="btn" onclick="window.print()"><i class="fa-solid fa-print"></i>Print</div>
+        <div class="btn" onclick="printDirectFile()"><i class="fa-solid fa-print"></i>Print</div>
     </div>
 </div>
 
+<!-- ปรับเป็นภาษาอังกฤษ 3 ปุ่ม -->
+<div class="selection-toolbar" id="selectionToolbar">
+    <button onclick="applyHighlight()"><i class="fa-solid fa-highlighter"></i>Highlight</button>
+    <button class="secondary" onclick="removeHighlight()"><i class="fa-solid fa-eraser"></i>Clear Highlight</button>
+    <button class="secondary" onclick="copySelection()"><i class="fa-solid fa-copy"></i>Copy</button>
+</div>
+
 <script>
-    const pdfUrl = 'ep2.pdf'; 
+    const FLAG_LAOS = `<svg viewBox="0 0 36 36" width="20" height="20" xmlns="http://www.w3.org/2000/svg">
+        <clipPath id="clipLaos"><circle cx="18" cy="18" r="18"/></clipPath>
+        <g clip-path="url(#clipLaos)">
+            <rect width="36" height="36" fill="#CE1126"/>
+            <rect y="10" width="36" height="16" fill="#002868"/>
+            <circle cx="18" cy="18" r="6.5" fill="#FFFFFF"/>
+        </g>
+    </svg>`;
+
+    const FLAG_UK = `<svg viewBox="0 0 36 36" width="20" height="20" xmlns="http://www.w3.org/2000/svg">
+        <clipPath id="clipUK"><circle cx="18" cy="18" r="18"/></clipPath>
+        <g clip-path="url(#clipUK)">
+            <rect width="36" height="36" fill="#00247D"/>
+            <polygon points="0,0 6,0 36,30 36,36 30,36 0,6" fill="#FFFFFF"/>
+            <polygon points="30,0 36,0 36,6 6,36 0,36 0,30" fill="#FFFFFF"/>
+            <polygon points="0,0 3,0 36,33 36,36 33,36 0,3" fill="#CF142B"/>
+            <polygon points="33,0 36,0 36,3 3,36 0,36 0,33" fill="#CF142B"/>
+            <rect x="14" width="8" height="36" fill="#FFFFFF"/>
+            <rect y="14" width="36" height="8" fill="#FFFFFF"/>
+            <rect x="15.5" width="5" height="36" fill="#CF142B"/>
+            <rect y="15.5" width="36" height="5" fill="#CF142B"/>
+        </g>
+    </svg>`;
+
+    const languages = {
+        la: { file: 'ep1.pdf', label: 'EN', flag: FLAG_UK },
+        en: { file: 'ep2.pdf', label: 'ລາວ', flag: FLAG_LAOS }
+    };
+
+    let currentLang = 'en';
+    let pdfUrl = languages[currentLang].file;
+
     let pdfDoc = null, totalPages = 0, currentZoom = 1;
     let startX = 0;
 
+    let isLoading = false;
+    let bookReady = false;
+    let currentLoadingTask = null;
+    let loadId = 0;
+
+    let userHighlight = null;
+    if (window.Highlight && CSS.highlights) {
+        userHighlight = new Highlight();
+        CSS.highlights.set('user-highlight', userHighlight);
+    }
+
+    const pageResizeObserver = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            const canvas = entry.target;
+            const textLayerDiv = canvas.parentElement && canvas.parentElement.querySelector('.textLayer');
+            if (!textLayerDiv || !canvas.width || !canvas.height) continue;
+            const scaleX = canvas.clientWidth / canvas.width;
+            const scaleY = canvas.clientHeight / canvas.height;
+            textLayerDiv.style.transform = `scale(${scaleX}, ${scaleY})`;
+        }
+    });
+
     async function init() {
+        const myLoadId = ++loadId;
+        isLoading = true;
+        setLangSwitchEnabled(false);
+
         try {
+            $('#loading-overlay').stop(true, true).show();
+            document.getElementById('loading-text').innerText = 'Loading 0%';
+            document.getElementById('progress-inner').style.width = '0%';
+
             const pdfjsLib = window['pdfjs-dist/build/pdf'];
             pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.12.313/pdf.worker.min.js';
-            pdfDoc = await pdfjsLib.getDocument(pdfUrl).promise;
+
+            const loadingTask = pdfjsLib.getDocument(pdfUrl);
+            currentLoadingTask = loadingTask;
+            const doc = await loadingTask.promise;
+
+            if (myLoadId !== loadId) {
+                doc.destroy();
+                return;
+            }
+
+            pdfDoc = doc;
             totalPages = pdfDoc.numPages;
             document.getElementById('totalDisplay').innerText = `/ ${totalPages}`;
 
@@ -142,27 +300,78 @@
             const aspect = firstPage.getViewport({ scale: 1 }).width / firstPage.getViewport({ scale: 1 }).height;
 
             for (let i = 1; i <= totalPages; i++) {
+                if (myLoadId !== loadId) return;
+
                 const page = await pdfDoc.getPage(i);
                 const viewport = page.getViewport({ scale: 1.5 });
                 const canvas = document.createElement('canvas');
                 canvas.width = viewport.width; canvas.height = viewport.height;
                 await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-                $('#flipbook').append($('<div class="page"></div>').append(canvas));
+
+                const pageDiv = $('<div class="page"></div>').append(canvas);
+
+                try {
+                    const textLayerDiv = document.createElement('div');
+                    textLayerDiv.className = 'textLayer';
+                    textLayerDiv.style.width = viewport.width + 'px';
+                    textLayerDiv.style.height = viewport.height + 'px';
+
+                    const textContent = await page.getTextContent();
+                    pdfjsLib.renderTextLayer({
+                        textContent: textContent,
+                        container: textLayerDiv,
+                        viewport: viewport,
+                        textDivs: []
+                    });
+                    pageDiv.append(textLayerDiv);
+
+                    pageResizeObserver.observe(canvas);
+                } catch (textErr) {
+                    console.warn('Text layer not available for page', i, textErr);
+                }
+
+                $('#flipbook').append(pageDiv);
                 
                 let p = Math.round((i / totalPages) * 100);
                 document.getElementById('loading-text').innerText = `Loading ${p}%`;
                 document.getElementById('progress-inner').style.width = p + '%';
             }
 
+            if (myLoadId !== loadId) return;
+
             $('#loading-overlay').fadeOut(500);
             renderBook(aspect);
-        } catch (e) { alert("Error loading PDF"); }
+        } catch (e) {
+            if (myLoadId === loadId) {
+                console.error('PDF load error:', e);
+                $('#loading-overlay').hide();
+                alert("Error loading PDF: " + (e && e.message ? e.message : e));
+            }
+        } finally {
+            if (myLoadId === loadId) {
+                isLoading = false;
+                setLangSwitchEnabled(true);
+            }
+        }
+    }
+
+    function setLangSwitchEnabled(enabled) {
+        const el = document.getElementById('langSwitch');
+        if (!el) return;
+        el.style.pointerEvents = enabled ? 'auto' : 'none';
+        el.style.opacity = enabled ? '1' : '0.5';
     }
 
     function renderBook(aspect) {
-        const availableHeight = $('#main-container').height() * 0.9; 
-        const h = availableHeight;
-        const w = (h * aspect) * 2;
+        const availableHeight = $('#main-container').height() * 0.9;
+        const availableWidth = $('#main-container').width() * 0.95;
+
+        let h = availableHeight;
+        let w = (h * aspect) * 2;
+        if (w > availableWidth) {
+            w = availableWidth;
+            h = w / (aspect * 2);
+        }
 
         const book = $('#flipbook');
         book.show().turn({
@@ -171,33 +380,48 @@
             duration: 800,
             gradients: true,
             elevation: 50,
+            page: 1,
             when: { turned: (e, p) => document.getElementById('currentPage').value = p }
         });
+        bookReady = true;
 
         book.on('mousedown touchstart', e => { startX = e.pageX || e.originalEvent.touches[0].pageX; });
         book.on('mouseup touchend', e => {
+            const sel = window.getSelection();
+            if (sel && !sel.isCollapsed && sel.toString().trim() !== '') return;
+
             let endX = e.pageX || e.originalEvent.changedTouches[0].pageX;
             let diff = startX - endX;
             if (Math.abs(diff) > 60) { if (diff > 0) book.turn('next'); else book.turn('previous'); }
         });
     }
 
-    function next() { $('#flipbook').turn('next'); }
-    function prev() { $('#flipbook').turn('previous'); }
-    function firstPage() { $('#flipbook').turn('page', 1); }
-    function lastPage() { $('#flipbook').turn('page', totalPages); }
+    function isBookReady() { return bookReady; }
+
+    function next() { if (isBookReady()) $('#flipbook').turn('next'); }
+    function prev() { if (isBookReady()) $('#flipbook').turn('previous'); }
+    function firstPage() { if (isBookReady()) $('#flipbook').turn('page', 1); }
+    function lastPage() { if (isBookReady()) $('#flipbook').turn('page', totalPages); }
     function zoomIn() { currentZoom += 0.15; applyZoom(); }
     function zoomOut() { if (currentZoom > 0.5) currentZoom -= 0.15; applyZoom(); }
     function applyZoom() { document.getElementById('viewport').style.transform = `scale(${currentZoom})`; }
     
     async function searchPDF() {
         const term = document.getElementById('searchInput').value.toLowerCase();
-        if (!term) return;
+        if (!term || !pdfDoc || !isBookReady()) return;
+
+        const searchDoc = pdfDoc;
         for (let i = 1; i <= totalPages; i++) {
-            const page = await pdfDoc.getPage(i);
-            const content = await page.getTextContent();
-            if (content.items.map(it => it.str).join(" ").toLowerCase().includes(term)) {
-                $('#flipbook').turn('page', i); return;
+            if (pdfDoc !== searchDoc) return;
+            try {
+                const page = await searchDoc.getPage(i);
+                const content = await page.getTextContent();
+                if (content.items.map(it => it.str).join(" ").toLowerCase().includes(term)) {
+                    if (pdfDoc === searchDoc && isBookReady()) $('#flipbook').turn('page', i);
+                    return;
+                }
+            } catch (e) {
+                return;
             }
         }
         alert("Not found");
@@ -208,10 +432,174 @@
         else document.exitFullscreen();
     }
 
+    function printDirectFile() {
+        if (!pdfUrl) return;
+
+        let oldIframe = document.getElementById('printIframe');
+        if (oldIframe) oldIframe.remove();
+
+        const iframe = document.createElement('iframe');
+        iframe.id = 'printIframe';
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        
+        iframe.src = pdfUrl;
+
+        iframe.onload = function() {
+            try {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+            } catch (e) {
+                console.error('Direct print error:', e);
+                window.open(pdfUrl, '_blank');
+            }
+        };
+
+        document.body.appendChild(iframe);
+    }
+
+    function showSelectionToolbar() {
+        const sel = window.getSelection();
+        const toolbar = document.getElementById('selectionToolbar');
+        if (!sel || sel.isCollapsed || sel.toString().trim() === '' || sel.rangeCount === 0) {
+            toolbar.style.display = 'none';
+            return;
+        }
+        const anchorEl = sel.anchorNode && (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode);
+        if (!anchorEl || !anchorEl.closest('.textLayer')) {
+            toolbar.style.display = 'none';
+            return;
+        }
+
+        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        toolbar.style.display = 'flex';
+        toolbar.style.left = (rect.left + rect.width / 2) + 'px';
+        toolbar.style.top = rect.top + 'px';
+    }
+
+    document.addEventListener('mouseup', () => setTimeout(showSelectionToolbar, 0));
+    document.addEventListener('touchend', () => setTimeout(showSelectionToolbar, 0));
+
+    document.addEventListener('mousedown', (e) => {
+        const toolbar = document.getElementById('selectionToolbar');
+        if (toolbar.style.display !== 'none' && !toolbar.contains(e.target)) {
+            toolbar.style.display = 'none';
+        }
+    });
+
+    function applyHighlight() {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+
+        if (!userHighlight) {
+            alert('เบราว์เซอร์นี้ยังไม่รองรับการไฮไลท์ กรุณาใช้ Chrome, Edge หรือ Safari เวอร์ชันล่าสุด');
+            return;
+        }
+        for (let i = 0; i < sel.rangeCount; i++) {
+            userHighlight.add(sel.getRangeAt(i).cloneRange());
+        }
+        sel.removeAllRanges();
+        document.getElementById('selectionToolbar').style.display = 'none';
+    }
+
+    function removeHighlight() {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0 || !userHighlight) return;
+
+        const selRange = sel.getRangeAt(0);
+        
+        const rangesToDelete = [];
+        for (const range of userHighlight.keys()) {
+            if (
+                selRange.compareBoundaryPoints(Range.END_TO_START, range) < 0 &&
+                selRange.compareBoundaryPoints(Range.START_TO_END, range) > 0
+            ) {
+                rangesToDelete.push(range);
+            }
+        }
+
+        rangesToDelete.forEach(r => userHighlight.delete(r));
+        sel.removeAllRanges();
+        document.getElementById('selectionToolbar').style.display = 'none';
+    }
+
+    function clearHighlights() {
+        if (userHighlight) userHighlight.clear();
+    }
+
+    function copySelection() {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed) return;
+        const text = sel.toString();
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).catch(() => fallbackCopy());
+        } else {
+            fallbackCopy();
+        }
+
+        function fallbackCopy() {
+            try { document.execCommand('copy'); } catch (e) {}
+        }
+
+        document.getElementById('selectionToolbar').style.display = 'none';
+    }
+
+    function toggleLanguage() {
+        if (isLoading) return;
+
+        loadId++;
+
+        if (currentLoadingTask) {
+            try { currentLoadingTask.destroy(); } catch (e) {}
+            currentLoadingTask = null;
+        }
+        if (pdfDoc) {
+            try { pdfDoc.destroy(); } catch (e) {}
+            pdfDoc = null;
+        }
+
+        currentLang = currentLang === 'la' ? 'en' : 'la';
+        pdfUrl = languages[currentLang].file;
+        document.getElementById('langLabel').innerText = languages[currentLang].label;
+        document.getElementById('langFlag').innerHTML = languages[currentLang].flag;
+
+        bookReady = false;
+        const book = $('#flipbook');
+        if (book.data('turn')) {
+            try { book.turn('destroy'); } catch (e) {}
+        }
+        pageResizeObserver.disconnect();
+
+        const oldBookEl = document.getElementById('flipbook');
+        const freshBookEl = document.createElement('div');
+        freshBookEl.id = 'flipbook';
+        oldBookEl.parentNode.replaceChild(freshBookEl, oldBookEl);
+        $('#flipbook').hide();
+
+        clearHighlights();
+        document.getElementById('selectionToolbar').style.display = 'none';
+
+        totalPages = 0;
+        currentZoom = 1;
+        applyZoom();
+        document.getElementById('currentPage').value = 1;
+        document.getElementById('totalDisplay').innerText = '/ 0';
+
+        init();
+    }
+
     document.getElementById('currentPage').addEventListener('change', (e) => {
         let p = parseInt(e.target.value);
-        if(p >= 1 && p <= totalPages) $('#flipbook').turn('page', p);
+        if (isBookReady() && p >= 1 && p <= totalPages) $('#flipbook').turn('page', p);
     });
+
+    document.getElementById('langLabel').innerText = languages[currentLang].label;
+    document.getElementById('langFlag').innerHTML = languages[currentLang].flag;
 
     init();
 </script>
